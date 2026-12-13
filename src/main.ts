@@ -1,60 +1,68 @@
 import './style.css'
-import heroImg from './assets/hero.png'
-import typescriptLogo from './assets/typescript.svg'
-import viteLogo from './assets/vite.svg'
-import { setupCounter } from './counter.ts'
+import { splitHandsWithAi } from './ai/splitHandsWithAi.ts'
+import { getMissingEnvVars } from './ai/firebase.ts'
+import { downloadHandsJson, downloadSplitMidi } from './midi/exportMidi.ts'
+import { parseMidiFile } from './midi/parseMidi.ts'
+import { rebuildHands } from './midi/rebuildHands.ts'
+import { renderApp, type AppState } from './ui/renderApp.ts'
 
-document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
-<section id="center">
-  <div class="hero">
-    <img src="${heroImg}" class="base" width="170" height="179">
-    <img src="${typescriptLogo}" class="framework" alt="TypeScript logo"/>
-    <img src="${viteLogo}" class="vite" alt="Vite logo" />
-  </div>
-  <div>
-    <h1>Get started</h1>
-    <p>Edit <code>src/main.ts</code> and save to test <code>HMR</code></p>
-  </div>
-  <button id="counter" type="button" class="counter"></button>
-</section>
+const root = document.querySelector<HTMLDivElement>('#app')!
+const state: AppState = { parsed: null, result: null, loading: false, error: null, jsonView: 'pretty', jsonSource: 'input', search: '' }
 
-<div class="ticks"></div>
+const render = () => renderApp(root, state, handlers)
 
-<section id="next-steps">
-  <div id="docs">
-    <svg class="icon" role="presentation" aria-hidden="true"><use href="/icons.svg#documentation-icon"></use></svg>
-    <h2>Documentation</h2>
-    <p>Your questions, answered</p>
-    <ul>
-      <li>
-        <a href="https://vite.dev/" target="_blank">
-          <img class="logo" src="${viteLogo}" alt="" />
-          Explore Vite
-        </a>
-      </li>
-      <li>
-        <a href="https://www.typescriptlang.org" target="_blank">
-          <img class="button-icon" src="${typescriptLogo}" alt="">
-          Learn more
-        </a>
-      </li>
-    </ul>
-  </div>
-  <div id="social">
-    <svg class="icon" role="presentation" aria-hidden="true"><use href="/icons.svg#social-icon"></use></svg>
-    <h2>Connect with us</h2>
-    <p>Join the Vite community</p>
-    <ul>
-      <li><a href="https://github.com/vitejs/vite" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#github-icon"></use></svg>GitHub</a></li>
-      <li><a href="https://chat.vite.dev/" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#discord-icon"></use></svg>Discord</a></li>
-      <li><a href="https://x.com/vite_js" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#x-icon"></use></svg>X.com</a></li>
-      <li><a href="https://bsky.app/profile/vite.dev" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#bluesky-icon"></use></svg>Bluesky</a></li>
-    </ul>
-  </div>
-</section>
+const handlers = {
+  async onFile(file: File) {
+    state.parsed = null
+    state.result = null
+    state.error = null
+    state.jsonSource = 'input'
+    try {
+      state.parsed = await parseMidiFile(file)
+    } catch (e) {
+      state.error = e instanceof Error ? e.message : String(e)
+    }
+    render()
+  },
+  async onSplit() {
+    if (!state.parsed || state.loading) return
+    const missing = getMissingEnvVars()
+    if (missing.length) {
+      state.error = `Faltan variables de entorno en .env: ${missing.join(', ')}.`
+      render()
+      return
+    }
+    state.loading = true
+    state.error = null
+    state.result = null
+    render()
+    try {
+      const ids = await splitHandsWithAi(state.parsed.payload)
+      state.result = rebuildHands(state.parsed.notes, ids)
+    } catch (e) {
+      state.error = e instanceof Error ? e.message : String(e)
+    } finally {
+      state.loading = false
+      render()
+    }
+  },
+  onJsonView(v: 'compact' | 'pretty') {
+    state.jsonView = v
+    render()
+  },
+  onJsonSource(v: 'input' | 'result') {
+    state.jsonSource = v
+    render()
+  },
+  onSearch(q: string) {
+    state.search = q
+  },
+  onDownloadJson(compact: boolean) {
+    if (state.parsed && state.result) downloadHandsJson(state.parsed.fileName, state.result, compact)
+  },
+  onDownloadMidi() {
+    if (state.parsed && state.result) downloadSplitMidi(state.parsed.fileName, state.parsed.header, state.result)
+  },
+}
 
-<div class="ticks"></div>
-<section id="spacer"></section>
-`
-
-setupCounter(document.querySelector<HTMLButtonElement>('#counter')!)
+render()
