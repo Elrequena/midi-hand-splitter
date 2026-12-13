@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Environment variables (keep only the example file)
+.env
+.env.*
+*.env
+*.env.local
+!.env.example
