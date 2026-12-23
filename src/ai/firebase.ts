@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app'
 import { getToken, initializeAppCheck, ReCaptchaEnterpriseProvider, type AppCheck } from 'firebase/app-check'
-import { getAI, getGenerativeModel, GoogleAIBackend, Schema } from 'firebase/ai'
+import { getAI, getGenerativeModel, GoogleAIBackend, Schema, ThinkingLevel } from 'firebase/ai'
 
 /** Modelo rápido y económico (nivel gratuito). Gemini 2.5 ya no está disponible para proyectos nuevos. */
 const MODEL_NAME = 'gemini-3.5-flash-lite'
@@ -50,6 +50,8 @@ export function getModel() {
     model: MODEL_NAME,
     generationConfig: {
       responseMimeType: 'application/json',
+      // Flash-Lite usa MINIMAL por defecto; separar manos requiere razonar.
+      thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
       responseSchema: Schema.object({
         properties: {
           leftHandIds: Schema.array({ items: Schema.integer() }),

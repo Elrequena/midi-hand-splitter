@@ -2,10 +2,16 @@ import type { CompactMidiPayload, HandSplitIds } from '../types/midi.ts'
 import { ensureAppCheckToken, explainAiError, getModel } from './firebase.ts'
 
 const INSTRUCTIONS = [
-  'Separa las notas de piano en mano izquierda y derecha.',
-  'Criterios: 1) registro/tesitura (graves y acompañamiento a la izquierda, melodía y agudos a la derecha; permite cruces ocasionales por contexto);',
-  '2) continuidad melódica, conducción de voces y patrones (arpegios, bajo Alberti, acordes en bloque);',
-  '3) simultaneidad y alcance físico razonable de cada mano.',
+  'Eres un pianista que arregla esta pieza para dos manos. Separa las notas en mano izquierda y derecha.',
+  'Método: primero recorre toda la pieza e identifica dos capas: ACOMPAÑAMIENTO (bajo y acordes cortos que repiten un patrón rítmico) y MELODÍA (la voz superior, con ritmo propio). Luego asigna por capa, no nota por nota.',
+  'Reglas, en orden de prioridad:',
+  '1) Todo el acompañamiento va a la izquierda, aunque incluya Do central (m=60) o notas más agudas.',
+  '2) No existe un punto de corte fijo: nunca separes las manos solo porque m<60 o m>=60.',
+  '3) Las notas que empiezan juntas, con duración corta similar y forman un acorde repetido (ej. m=57 y m=60) van a la MISMA mano.',
+  '4) La melodía va a la derecha, incluidas sus segundas voces en terceras u octavas.',
+  '5) Si una figura de acompañamiento se asignó a una mano, mantenla en esa mano cada vez que se repita.',
+  '6) Cada mano abarca como máximo una octava (12 semitonos) en notas simultáneas.',
+  'Ejemplo: [m=53, m=65] y luego [57,60,69], [57,60,71], [57,60] => izquierda: 53,57,60,57,60,57,60; derecha: 65,69,71.',
   'Cada id de notes debe aparecer exactamente una vez en leftHandIds o rightHandIds.',
   'Campos: ts=compás, bpm, notes[id,s=inicio en negras,d=duración en negras,m=nota MIDI,v=velocidad].',
   'Responde solo {"leftHandIds":[],"rightHandIds":[]}.',
